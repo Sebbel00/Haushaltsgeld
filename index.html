@@ -258,6 +258,12 @@
     text-align:center;font-size:.75rem;font-weight:600;cursor:pointer;background:#fbfcfc;
   }
   .day-toggle.on{background:var(--primary);color:#fff;border-color:var(--primary);}
+  .color-swatch-row{display:flex;gap:8px;flex-wrap:wrap;}
+  .color-swatch{
+    width:32px;height:32px;border-radius:50%;cursor:pointer;
+    border:2px solid transparent;flex-shrink:0;
+  }
+  .color-swatch.selected{border-color:var(--ink);box-shadow:0 0 0 2px #fff inset;}
   .hidden{display:none !important;}
   .empty-state{
     text-align:center;padding:30px 10px;color:var(--ink-soft);font-size:.9rem;
@@ -314,6 +320,14 @@
 
       <label>Notiz (optional)</label>
       <input type="text" id="noteInput" placeholder="z.B. Bambu A1 Filament">
+
+      <label style="display:flex;align-items:center;gap:8px;margin-top:16px;">
+        <input type="checkbox" id="sharedInput" checked style="width:auto;">
+        Betrifft uns beide (wird geteilt/ausgeglichen)
+      </label>
+      <div style="font-size:.75rem;color:var(--ink-soft);margin-top:4px;">
+        Ausschalten, wenn nur die Person bei "Bezahlt von" davon profitiert (z.B. persönliche Anschaffung) — zählt dann nicht in die Ausgleichsrechnung.
+      </div>
 
       <button class="primary" id="submitEntryBtn">Eintragen</button>
     </div>
@@ -373,7 +387,7 @@
     <div class="card">
       <h2>Wer schuldet wem?</h2>
       <p style="font-size:.8rem;color:var(--ink-soft);margin:0 0 12px;">
-        Berechnet für den oben gewählten Zeitraum, auf Basis der eingetragenen Namen bei "Bezahlt von". Automatisch erzeugte Fixkosten ohne zugewiesene Person werden nicht mit eingerechnet — trag dort ggf. ein, wer sie tatsächlich bezahlt hat.
+        Berechnet für den oben gewählten Zeitraum, auf Basis der eingetragenen Namen bei "Bezahlt von". Als "persönlich" markierte Einträge sowie automatisch erzeugte Fixkosten ohne zugewiesene Person fließen nicht mit ein.
       </p>
       <div id="settlementSummary"></div>
       <div id="settlementResult" style="margin-top:10px;"></div>
@@ -435,7 +449,11 @@
     <input type="text" id="catName" placeholder="z.B. Juicebox">
 
     <label>Farbe</label>
-    <input type="text" id="catColor" value="#1f5f5b" style="padding:6px;height:40px;">
+    <div class="color-swatch-row" id="colorSwatchRow"></div>
+    <div class="row" style="align-items:center;margin-top:8px;">
+      <input type="color" id="catColor" value="#1f5f5b" style="height:44px;padding:2px;cursor:pointer;flex:0 0 60px;">
+      <span style="font-size:.78rem;color:var(--ink-soft);">oder eigene Farbe wählen</span>
+    </div>
 
     <label style="display:flex;align-items:center;gap:8px;margin-top:16px;">
       <input type="checkbox" id="catIsRecurring" style="width:auto;">
@@ -495,6 +513,11 @@
 
     <label>Notiz</label>
     <input type="text" id="editEntryNote">
+
+    <label style="display:flex;align-items:center;gap:8px;margin-top:16px;">
+      <input type="checkbox" id="editEntryShared" style="width:auto;">
+      Betrifft uns beide (wird geteilt/ausgeglichen)
+    </label>
 
     <button class="primary" id="saveEntryBtn">Speichern</button>
     <button class="danger-link" id="deleteEntryBtn" style="margin-top:14px;">Eintrag löschen</button>
@@ -655,6 +678,7 @@ function generateDueRecurringEntries(){
           payer: 'Fixkosten',
           note: 'automatisch erzeugt',
           auto: true,
+          shared: true,
           createdAt: Date.now()
         });
         generatedAny = true;
@@ -718,10 +742,11 @@ document.getElementById('submitEntryBtn').addEventListener('click', ()=>{
   const date = document.getElementById('dateInput').value || todayStr();
   const payer = document.getElementById('payerInput').value.trim() || 'Unbekannt';
   const note = document.getElementById('noteInput').value.trim();
+  const shared = document.getElementById('sharedInput').checked;
 
   db.ref('entries').push({
     categoryId: selectedCategoryId,
-    amount, date, payer, note,
+    amount, date, payer, note, shared,
     auto:false,
     createdAt: Date.now()
   }).then(()=>{
@@ -842,7 +867,7 @@ function renderEntriesTable(){
     const tr = document.createElement('tr');
     tr.innerHTML = `
       <td>${formatDate(e.date)}</td>
-      <td><span class="dot" style="width:8px;height:8px;border-radius:50%;display:inline-block;background:${cat.color||'#999'};margin-right:5px;"></span>${cat.name}${e.auto?'<span class="auto-badge">auto</span>':''}</td>
+      <td><span class="dot" style="width:8px;height:8px;border-radius:50%;display:inline-block;background:${cat.color||'#999'};margin-right:5px;"></span>${cat.name}${e.auto?'<span class="auto-badge">auto</span>':''}${e.shared===false?'<span class="auto-badge" style="background:#fde8e2;color:var(--danger);">persönlich</span>':''}</td>
       <td class="amount">${eur(e.amount)}</td>
       <td>${e.payer||'-'}</td>
       <td><button class="link" data-edit="${id}">✎</button></td>
@@ -879,9 +904,11 @@ function renderEntriesTable(){
 }
 
 function renderSettlement(list){
-  // Nur echte, zugeordnete Zahlungen berücksichtigen (kein "Fixkosten"-Platzhalter, kein leerer Name)
+  // Nur echte, zugeordnete UND geteilte Zahlungen berücksichtigen
+  // (kein "Fixkosten"-Platzhalter, kein leerer Name, keine rein persönlichen Ausgaben)
   const perPersonReal = {};
   list.forEach(([id,e])=>{
+    if(e.shared === false) return;
     const payer = (e.payer||'').trim();
     if(!payer || payer.toLowerCase() === 'fixkosten') return;
     perPersonReal[payer] = (perPersonReal[payer]||0) + (Number(e.amount)||0);
@@ -958,6 +985,7 @@ function openEntryModal(id){
   document.getElementById('editEntryDate').value = e ? e.date : todayStr();
   document.getElementById('editEntryPayer').value = e ? (e.payer||'') : (localStorage.getItem('lastPayer')||'');
   document.getElementById('editEntryNote').value = e ? (e.note||'') : '';
+  document.getElementById('editEntryShared').checked = e ? (e.shared !== false) : true;
   document.getElementById('deleteEntryBtn').classList.toggle('hidden', isNew);
   document.getElementById('entryModalOverlay').classList.remove('hidden');
 }
@@ -975,17 +1003,18 @@ document.getElementById('saveEntryBtn').addEventListener('click', ()=>{
   const date = document.getElementById('editEntryDate').value || todayStr();
   const payer = document.getElementById('editEntryPayer').value.trim();
   const note = document.getElementById('editEntryNote').value.trim();
+  const shared = document.getElementById('editEntryShared').checked;
 
   if(!categoryId){ toast('Bitte Kategorie wählen'); return; }
   if(!amount || amount<=0){ toast('Bitte gültigen Betrag eingeben'); return; }
 
   if(id){
-    db.ref('entries/'+id).update({categoryId, amount, date, payer, note}).then(()=>{
+    db.ref('entries/'+id).update({categoryId, amount, date, payer, note, shared}).then(()=>{
       toast('Eintrag aktualisiert');
       document.getElementById('entryModalOverlay').classList.add('hidden');
     });
   } else {
-    db.ref('entries').push({categoryId, amount, date, payer, note, auto:false, createdAt:Date.now()}).then(()=>{
+    db.ref('entries').push({categoryId, amount, date, payer, note, shared, auto:false, createdAt:Date.now()}).then(()=>{
       toast('Eintrag hinzugefügt');
       if(payer) localStorage.setItem('lastPayer', payer);
       document.getElementById('entryModalOverlay').classList.add('hidden');
@@ -1039,6 +1068,24 @@ function describeRecurring(r){
   return '';
 }
 
+const COLOR_PALETTE = ['#1f5f5b','#e8a33d','#c0503f','#3d6fe8','#8e44ad','#2ecc71','#e84393','#6d4c41','#00838f','#f39c12'];
+
+function renderColorSwatches(selected){
+  const row = document.getElementById('colorSwatchRow');
+  row.innerHTML = '';
+  COLOR_PALETTE.forEach(c=>{
+    const sw = document.createElement('div');
+    sw.className = 'color-swatch' + (c.toLowerCase()===selected.toLowerCase() ? ' selected':'');
+    sw.style.background = c;
+    sw.addEventListener('click', ()=>{
+      document.getElementById('catColor').value = c;
+      renderColorSwatches(c);
+    });
+    row.appendChild(sw);
+  });
+}
+document.getElementById('catColor').addEventListener('input', e=> renderColorSwatches(e.target.value));
+
 function renderDayToggleGrid(selectedDays){
   const grid = document.getElementById('dayToggleGrid');
   grid.innerHTML = '';
@@ -1063,6 +1110,7 @@ function openCategoryModal(id){
   const cat = id ? categories[id] : null;
   document.getElementById('catName').value = cat ? cat.name : '';
   document.getElementById('catColor').value = cat ? (cat.color||'#1f5f5b') : '#1f5f5b';
+  renderColorSwatches(document.getElementById('catColor').value);
   document.getElementById('catIsRecurring').checked = cat ? !!cat.isRecurring : false;
   document.getElementById('catDefaultAmount').value = cat ? (cat.defaultAmount||'') : '';
   document.getElementById('catRecurringMode').value = cat && cat.recurring ? cat.recurring.mode : 'monthlyDays';
