@@ -8,6 +8,7 @@
 <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
 <style>
   :root{
     --bg:#f2f5f4;
@@ -567,8 +568,19 @@ document.querySelectorAll('.tab-btn').forEach(btn=>{
 
 /* =========================================================
    LOAD DATA FROM FIREBASE (realtime)
+   Erst anonym anmelden, danach erst auf die Datenbank zugreifen
+   (verlangt von den Security Rules, siehe README).
 ========================================================= */
 if (firebaseReady) {
+  firebase.auth().signInAnonymously().then(()=>{
+    attachFirebaseListeners();
+  }).catch(err=>{
+    console.error(err);
+    toast('Anmeldung fehlgeschlagen – Firebase-Einstellungen prüfen');
+  });
+}
+
+function attachFirebaseListeners(){
   db.ref('categories').on('value', snap => {
     categories = snap.val() || {};
     generateDueRecurringEntries();
