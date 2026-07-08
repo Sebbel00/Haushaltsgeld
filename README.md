@@ -35,7 +35,38 @@ Ersetze die Platzhalter 1:1 durch die Werte aus deinem Firebase-Snippet (inkl. `
    - Bei deinem Domain-Provider (dort wo `3dprintsebbel.de` verwaltet wird) einen **CNAME-Eintrag** anlegen: Name `haushaltsgeld`, Ziel `DEINUSERNAME.github.io`
    - In den Pages-Settings unter „Custom domain" die Subdomain eintragen und „Enforce HTTPS" aktivieren (kann ein paar Minuten bis Stunden dauern, bis das Zertifikat da ist).
 
-## 4. Kategorien anlegen
+## 4. Zugriff absichern (wichtig!)
+
+Der `apiKey` in der Datei ist kein Geheimnis – der ist bei Firebase-Web-Apps immer öffentlich sichtbar und identifiziert nur das Projekt. Die eigentliche Absicherung passiert über zwei Dinge, die du jetzt einrichtest:
+
+**4a. Anonyme Anmeldung aktivieren**
+
+1. In der Firebase-Konsole links: **Build → Authentication** → „Los geht's" / „Sign-in method"
+2. Anbieter **„Anonym"** auswählen → aktivieren → speichern
+
+Das sorgt dafür, dass sich die App im Hintergrund automatisch (ohne dass ihr etwas eingeben müsst) bei Firebase anmeldet, bevor sie auf Daten zugreift.
+
+**4b. Security Rules verschärfen**
+
+1. Links: **Build → Realtime Database → Regeln** (Tab oben)
+2. Den Inhalt ersetzen durch:
+
+```json
+{
+  "rules": {
+    ".read": "auth != null",
+    ".write": "auth != null"
+  }
+}
+```
+
+3. „Veröffentlichen" klicken.
+
+Damit kommt niemand mehr an eure Daten, der nur die Datenbank-URL aus GitHub kennt und sie direkt aufruft — nur die App selbst (die sich anonym anmeldet) darf lesen/schreiben. Das ist kein Passwortschutz für Menschen (jeder, der eure Webseiten-URL öffnet, kommt weiterhin rein, weil die App sich automatisch anmeldet), aber es blockiert automatisierte Scanner, die offene Firebase-Datenbanken im Netz absuchen — das ist der eigentlich relevante Angriffsweg bei einer öffentlich auf GitHub liegenden Config.
+
+Falls du zusätzlich einen echten Passwortschutz für Menschen willst (z. B. ein PIN-Eingabefeld beim ersten Öffnen der Seite), sag Bescheid — das lässt sich ergänzen.
+
+## 5. Kategorien anlegen
 
 Öffne die Seite → Tab **Kategorien** → „+ Neue Kategorie":
 
@@ -46,7 +77,7 @@ Ersetze die Platzhalter 1:1 durch die Werte aus deinem Firebase-Snippet (inkl. `
 
 Beim Öffnen der Seite prüft sie automatisch, ob eine laufende Kostenart „fällig" ist, und legt den Eintrag selbstständig an (mit Standardbetrag, aber danach jederzeit editierbar). Es passiert also nichts, solange niemand die Seite öffnet — sie holt beim nächsten Öffnen einfach alle fälligen Termine bis heute nach.
 
-## 5. NFC-Tags beschreiben
+## 6. NFC-Tags beschreiben
 
 Im Tab **Kategorien** siehst du unten die fertige URL pro Kategorie, z. B.:
 
@@ -62,10 +93,10 @@ So beschreibst du einen Tag:
 
 Scannt ihr den Tag mit dem Handy, öffnet sich automatisch die Seite mit vorausgewählter Kategorie — ihr müsst nur noch Betrag, Datum (Standard: heute) und wer bezahlt hat eintragen.
 
-## 6. Übersicht
+## 7. Übersicht
 
 Im Tab **Übersicht**: Filter nach Monat/Kategorie, Summen pro Kategorie und pro Person, jeder Eintrag ist über das Stift-Symbol editierbar oder löschbar (auch automatisch erzeugte Fixkosten-Einträge, falls der Betrag mal abweicht).
 
 ---
 
-**Datenschutz-Hinweis:** Da GitHub Pages nur statische Dateien ausliefert, läuft die Speicherung komplett über Firebase im Browser. Es gibt keinen Login — wer die Seiten-URL kennt, kann Daten sehen und ändern. Für eine private WG-Ausgabenliste zu zweit ist das ein akzeptabler Kompromiss, aber gib die URL nicht öffentlich weiter.
+**Datenschutz-Hinweis:** Mit den Schritten aus Abschnitt 4 ist eure Datenbank vor automatisierten Scannern und direktem API-Zugriff geschützt. Ein Login für Menschen gibt es aber weiterhin nicht — wer eure Seiten-URL kennt/öffnet, sieht und ändert die Daten. Für eine private WG-Ausgabenliste zu zweit ist das ein guter Kompromiss aus Aufwand und Sicherheit, aber gib die URL trotzdem nicht öffentlich weiter.
